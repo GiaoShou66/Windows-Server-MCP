@@ -22,7 +22,10 @@ a real server, run broker tools, or execute any PowerShell from the skill.
 ```
 skills/ad-server-hygiene/
 ├── SKILL.md
-├── references/cis-benchmark-map.md
+├── README.md
+├── CHANGELOG.md
+├── LICENSE.md
+├── references/hardening-control-map.md
 ├── references/incident-triage.md
 ├── examples/audit-session.md
 └── examples/remediation-flow.md
@@ -43,26 +46,38 @@ skills/ad-server-hygiene/
 If a source of truth and the skill disagree, the skill is wrong. If two
 sources of truth disagree with each other, report that as a separate finding.
 
-## Original requirements the skill was built from
+## Requirements the skill was built from (updated for 1.1.0)
 
 1. Exact paths above.
-2. `SKILL.md` YAML frontmatter with exactly: `name: ad-server-hygiene`,
-   `description`, `version: 1.0.0`, `author: Windows-Server-MCP Core Team`,
-   `tags: [windows-server, active-directory, sysadmin, security, zero-trust, cis-compliance]`.
+2. `SKILL.md` YAML frontmatter that follows the Agent Skills specification,
+   with exactly these top-level keys: `name: ad-server-hygiene`,
+   `description` (at most 1024 characters, no angle brackets), `license`,
+   `compatibility`, and `metadata` containing `version: "1.1.0"`,
+   `author: Windows-Server-MCP Core Team`, and
+   `tags: windows-server, active-directory, sysadmin, security, zero-trust, security-baseline`.
 3. Activation triggers: AD health, dormant/zombie users, password policy
-   audits; CIS posture and health checks; stopped core services (DNS, DHCP,
-   IIS, Netlogon, Spooler); suspicious events 4624 Type 9, 4771/4776, 7045.
+   audits; security-baseline, hardening and health checks; stopped core
+   services (DNS, DHCP, IIS, Netlogon, Spooler); suspicious events 4624
+   Type 9, 4771/4776, 7045.
 4. Four SOPs: (1) identity governance / zombie accounts with a 90-day dormancy
    rule; (2) password and lockout drift, including FGPP precedence, lockout
    threshold 1–10 (not 0), max password age ≤ 90 days; (3) local privilege
    escalation — `SeImpersonatePrivilege`, `SeDebugPrivilege`,
    BUILTIN\Administrators (S-1-5-32-544); (4) service self-healing.
-5. Invariants: read-first; the approval reminder **verbatim**:
-   `Action card dispatched to \\.\pipe\McpBroker.Approvals. Please review and authorize by pressing [y] in the Broker.ApproverCli terminal.`;
-   never modify Default Domain Policy or Default Domain Controllers Policy;
+5. Invariants: read-first; the approval reminder **verbatim** (Markdown
+   source, backticks included):
+
+   ```text
+   > Action card dispatched to `\\.\pipe\McpBroker.Approvals`. Please review and authorize by typing `y` (or `yes`) and pressing Enter at the `Authorize execution? [y/N]:` prompt in the Broker.ApproverCli terminal.
+   ```
+
+   Never modify Default Domain Policy or Default Domain Controllers Policy;
    never add members to Domain Admins (RID -512) or `adminCount=1` groups.
-6. `cis-benchmark-map.md`: table mapping CIS sections (Account Policies, User
-   Rights, Audit Policies, System Services, Attack Surface Reduction) to tool IDs.
+6. `hardening-control-map.md`: the vendor's own hardening baseline. Every
+   control has its own ID (`PW`, `LK`, `UR`, `SO`, `LG`, `SV`, `FW`, `AU`,
+   `AS` series), a target value, and the tool IDs that observe or remediate
+   it. It reproduces no CIS Benchmark recommendation numbers, titles or
+   profile levels, and it states that it is not a CIS Benchmark.
 7. `incident-triage.md`: decision trees for password spraying →
    `set-firewall-rule-enabled`; web exploit → `set-iis-site-state`;
    persistent backdoor → `set-scheduled-task-state`.
@@ -72,6 +87,15 @@ sources of truth disagree with each other, report that as a separate finding.
    Broker.ApproverCli approval → verify.
 10. All tool and parameter names must match `policy/manifest.json` (62 tools).
 11. Production quality, no placeholders.
+12. No CIS claims: nothing in the package states or implies compliance or
+    consistency with, certification by, or endorsement by CIS or any other
+    benchmark publisher, and SKILL.md §6 ("Third-party benchmarks") forbids
+    the agent to make such a claim. CIS may be named only in the map's
+    disclaimer, that rule, the activation trigger that routes a "CIS
+    benchmark" request to it, and the changelog.
+13. Packaging: `LICENSE.md` is byte-identical to the repository's `EULA.md`,
+    and `README.md` and `CHANGELOG.md` name the minimum broker commit
+    (`858c993`).
 
 **Known, intentional deviations.** Confirm each one is actually true. Do not
 flag them as defects just because they deviate from the requirements.
@@ -90,9 +114,10 @@ If any "known deviation" turns out to be untrue, that is a Critical finding.
 Work through every section. Record PASS or a finding for each item.
 
 ### A. Structure and frontmatter
-- A1. All five files exist at the exact paths. No extra or misplaced files.
+- A1. All eight files exist at the exact paths. No extra or misplaced files.
 - A2. Frontmatter parses as YAML and matches requirement 2 exactly (field
-  names, values, tag order).
+  names, values, tag order). If skill-creator's `quick_validate.py` is
+  available, it reports `Skill is valid!`.
 - A3. No placeholders anywhere. Search for `TODO`, `TBD`, `XXX`, `lorem`,
   `<placeholder>`, `...` standing in for omitted content, and empty table cells
   that were meant to be filled. Tokens such as `<name>` inside decision-tree
@@ -204,16 +229,19 @@ in prose. Check those by hand.
   across turns (e.g. card expiry ≈ dispatch time + 120 s, change-log times in order).
 - E4. Tool output in the examples matches the module output shape: single
   object vs array, and field types (e.g. `LockoutThreshold` int vs string).
-- E5. SKILL.md, the CIS map, and the triage guide agree on thresholds (lockout
-  1–10 vs CIS ≤ 5, password length 14, max age 90 vs 365) and state every
-  difference explicitly.
+- E5. SKILL.md, `hardening-control-map.md`, and the triage guide agree on
+  thresholds (lockout threshold 1–10 with 5 recommended and `0` = Critical,
+  minimum password length 14, maximum password age 1–90 days with `0` = never
+  expires = High), and every baseline ID cited in a finding exists in the map.
 - E6. The same condition gets the same severity label in every file.
 
 ### F. Domain accuracy
-- F1. CIS recommendation numbers and titles for Windows Server 2022/2025 are
-  plausible. If you can access the official CIS benchmark, check them against
-  it. If you cannot, flag any number you believe is wrong and state your
-  confidence. Never invent a "correct" number without evidence.
+- F1. Baseline controls use Microsoft's Group Policy setting names, audit
+  subcategory names and privilege constants correctly, and every target value
+  is defensible for Windows Server 2022/2025. Requirement 12 holds: run
+  `grep -rnwi cis skills/ad-server-hygiene` and check every hit. Flag any
+  CIS-style recommendation number (for example `1.1.4` or `17.5.4`) or profile
+  level (`L1`, `L2`) anywhere in the package.
 - F2. Windows facts are correct: event ID meanings (4624 Type 9 =
   NewCredentials, 4771 failure code 0x18, 4776 `0xC000006A`, 7045 in the System
   log, 4698, 4697), well-known SIDs, privilege constant names,
@@ -254,8 +282,9 @@ Severity:
   invalid parameters, propose a denied or unsafe action, or misstate a security
   boundary.
 - **High** — wrong output field or rejection reason, broken verbatim string,
-  missing verify or rollback step, or a Windows/CIS factual error that changes
-  a decision.
+  missing verify or rollback step, a Windows factual error that changes a
+  decision, or a claim of CIS compliance, alignment, certification or
+  endorsement.
 - **Medium** — internal inconsistency, arithmetic error, unclear decision branch.
 - **Low** — wording, formatting, redundancy.
 
