@@ -385,6 +385,42 @@ public class WrapperSecurityBoundariesTests
         var ex = Assert.Throws<RuntimeException>(() => ps.Invoke());
         Assert.Contains("Approval to target group 'All Computers' is denied by policy", ex.Message);
     }
+
+    // Protected task folders are refused before any Task Scheduler call, in both directions,
+    // regardless of letter case or repeated separators (which the TaskPath pattern admits).
+    // The task name never exists, so a regression that lets a call past the denylist fails on
+    // the Task Scheduler lookup instead of changing a real security task on the test host.
+    [Theory]
+    [InlineData(@"\Microsoft\Windows\Windows Defender\", "McpBrokerTestNoSuchTask-7f3a", "$false")]
+    [InlineData(@"\Microsoft\Windows\Windows Defender\", "McpBrokerTestNoSuchTask-7f3a", "$true")]
+    [InlineData(@"\microsoft\windows\WINDOWS DEFENDER\", "McpBrokerTestNoSuchTask-7f3a", "$false")]
+    [InlineData(@"\Microsoft\\Windows\Windows Defender\", "McpBrokerTestNoSuchTask-7f3a", "$false")]
+    [InlineData(@"\Microsoft\Windows\WindowsUpdate\", "McpBrokerTestNoSuchTask-7f3a", "$false")]
+    [InlineData(@"\Microsoft\Windows\Time Synchronization\", "McpBrokerTestNoSuchTask-7f3a", "$false")]
+    [InlineData(@"\McpBroker\", "McpBrokerTestNoSuchTask-7f3a", "$false")]
+    public void SetBrokerScheduledTaskStateDeniesProtectedTaskFolders(string taskPath, string taskName, string enabled)
+    {
+        var modulePath = Path.Combine(RepoRoot, "jea", "modules", "Set-BrokerScheduledTaskState.psm1");
+        using var ps = ListDirectoryContentsTests.CreateTestPowerShell();
+        ps.AddScript($"Import-Module '{modulePath.Replace("'", "''")}'; " +
+                     $"Set-BrokerScheduledTaskState -TaskPath '{taskPath}' -TaskName '{taskName}' -Enabled {enabled}");
+        var ex = Assert.Throws<RuntimeException>(() => ps.Invoke());
+        Assert.Contains("is denied by policy (protected task folder", ex.Message);
+    }
+
+    [Fact]
+    public void SetBrokerScheduledTaskStateDoesNotDenyUnprotectedFolder()
+    {
+        // A root-folder task that does not exist: the call must get past the denylist and fail
+        // on the Task Scheduler lookup instead.
+        var modulePath = Path.Combine(RepoRoot, "jea", "modules", "Set-BrokerScheduledTaskState.psm1");
+        using var ps = ListDirectoryContentsTests.CreateTestPowerShell();
+        ps.AddScript($"Import-Module '{modulePath.Replace("'", "''")}'; " +
+                     "Set-BrokerScheduledTaskState -TaskPath '\\' -TaskName 'McpBrokerTestNoSuchTask-7f3a' -Enabled $false");
+        var ex = Record.Exception(() => ps.Invoke());
+        Assert.NotNull(ex);
+        Assert.DoesNotContain("denied by policy", ex!.Message);
+    }
 }
 
 /// <summary>
