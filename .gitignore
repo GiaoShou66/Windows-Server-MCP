@@ -20,3 +20,6 @@ appsettings.*.local.json
 
 # Private commercial agent skill package (distributed via Enterprise release zip only)
 skills/
+
+# Local AI session handoff notes (not part of the product)
+HANDOFF.md
