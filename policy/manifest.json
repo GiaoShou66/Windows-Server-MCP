@@ -2065,7 +2065,7 @@
                   {
                       "toolId":  "set-wsus-update-approval",
                       "displayName":  "Approve or Decline a WSUS Update",
-                      "description":  "Approves or declines a specific update for install. Reversible (can be re-approved/re-declined).",
+                      "description":  "Approves a specific update for install to an explicit WSUS computer target group, or declines it. TargetGroup is required for both actions; \u0027All Computers\u0027 is refused. Reversible (can be re-approved/re-declined).",
                       "server":  {
                                      "serverId":  "mcp-broker-builtin",
                                      "path":  "C:\\McpBroker\\jea\\Set-BrokerWsusUpdateApproval.psm1",
@@ -2095,6 +2095,14 @@
                                                            }
                                          },
                                          {
+                                             "name":  "TargetGroup",
+                                             "type":  "string",
+                                             "required":  true,
+                                             "allowlist":  {
+                                                               "regexPattern":  "^[A-Za-z0-9 _.-]{1,100}$"
+                                                           }
+                                         },
+                                         {
                                              "name":  "Action",
                                              "type":  "string",
                                              "required":  true,
@@ -2109,7 +2117,10 @@
                       "resourceAllowlist":  {
                                                 "UpdateId":  [
 
-                                                             ]
+                                                             ],
+                                                "TargetGroup":  [
+
+                                                                ]
                                             },
                       "untrustedInputSources":  [
 
