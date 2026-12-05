@@ -223,6 +223,34 @@ public sealed class ManifestIntegrityTests : IDisposable
         Assert.NotEmpty(store.All);
     }
 
+    /// <summary>
+    /// The broker validates the manifest in code, so a value the JSON schema forbids still loads
+    /// and nothing flags the drift. The schema's untrustedInputSources enum once omitted
+    /// "host-metadata" while six shipped tools used it, so the shipped manifest failed
+    /// validation against its own schema. Keep the two in step.
+    /// </summary>
+    [Fact]
+    public void ShippedManifestUntrustedSourcesAreAllowedBySchema()
+    {
+        var root = ListDirectoryContentsTests.GetRepoRoot();
+
+        using var schema = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(root, "policy", "tool-manifest.schema.json")));
+        var allowed = schema.RootElement
+            .GetProperty("definitions").GetProperty("tool").GetProperty("properties")
+            .GetProperty("untrustedInputSources").GetProperty("items").GetProperty("enum")
+            .EnumerateArray().Select(e => e.GetString()!).ToHashSet(StringComparer.Ordinal);
+
+        var manifest = System.Text.Json.JsonSerializer.Deserialize<ManifestFile>(
+            File.ReadAllText(Path.Combine(root, "policy", "manifest.json")))!;
+        var offending = manifest.Tools
+            .SelectMany(t => t.UntrustedInputSources.Where(s => !allowed.Contains(s)).Select(s => $"{t.ToolId}:{s}"))
+            .ToList();
+
+        Assert.True(offending.Count == 0,
+            $"untrustedInputSources values not in the schema enum: {string.Join(", ", offending)}");
+    }
+
     private static string ManifestWithOneTool() => """
         {
           "tools": [{

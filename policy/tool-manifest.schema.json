@@ -119,7 +119,7 @@
         },
         "untrustedInputSources": {
           "type": "array",
-          "items": { "type": "string", "enum": ["ad-attribute", "file-content", "network-response"] },
+          "items": { "type": "string", "enum": ["ad-attribute", "file-content", "host-metadata", "network-response"] },
           "description": "data categories this tool's output may contain; forces downstream untrusted tagging"
         },
         "maskedFields": {
