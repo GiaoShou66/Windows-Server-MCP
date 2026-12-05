@@ -158,6 +158,46 @@ public sealed class ManifestIntegrityTests : IDisposable
         Assert.NotNull(store.Get("integrity-tool"));
     }
 
+    private static string ManifestWithDenylist(string denylistJson) => $$"""
+        {
+          "tools": [{
+            "toolId": "deny-tool",
+            "displayName": "deny-tool",
+            "server": { "serverId": "s", "path": "C:\\fake\\s.psm1", "signatureThumbprint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+            "riskTier": "write",
+            "jeaMapping": { "endpointName": "ep", "roleCapabilityName": "rc", "cmdlet": "Set-Thing", "moduleName": "Set-Thing", "accessGroup": "G" },
+            "parameters": [{ "name": "TaskPath", "type": "string", "required": true, "allowlist": { "regexPattern": "^[A-Za-z]+$" } }],
+            "resourceDenylist": {{denylistJson}}
+          }]
+        }
+        """;
+
+    [Fact]
+    public void ValidResourceDenylistLoads()
+    {
+        File.WriteAllText(_path, ManifestWithDenylist("""{ "TaskPath": ["\\Vendor\\EDR\\*", "\\Sysmon\\"] }"""));
+
+        using var store = new ManifestStore(_path, NullLogger<ManifestStore>.Instance);
+
+        var tool = store.Get("deny-tool");
+        Assert.NotNull(tool);
+        Assert.Equal(new[] { @"\Vendor\EDR\*", @"\Sysmon\" }, tool!.ResourceDenylist["TaskPath"]);
+    }
+
+    [Theory]
+    [InlineData("""{ "TaskPth": ["\\Sysmon\\"] }""")]          // key names no parameter
+    [InlineData("""{ "TaskPath": ["*"] }""")]                  // bare '*' would deny everything by accident
+    [InlineData("""{ "TaskPath": ["\\Ven*dor\\"] }""")]        // '*' only allowed as trailing prefix marker
+    [InlineData("""{ "TaskPath": [""] }""")]
+    public void InvalidResourceDenylistFailsTheWholeLoad(string denylistJson)
+    {
+        File.WriteAllText(_path, ManifestWithDenylist(denylistJson));
+
+        using var store = new ManifestStore(_path, NullLogger<ManifestStore>.Instance);
+
+        Assert.Empty(store.All);
+    }
+
     /// <summary>
     /// The shipped manifest and its sidecar must agree, byte for byte, in the working tree.
     /// The broker runs with Manifest:RequireIntegrity=true, so a manifest edited without

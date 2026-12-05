@@ -88,6 +88,20 @@ production.
   PowerShell operation is verified stopped.
 - Configure explicit `resourceAllowlist` values for every write tool before enabling it.
   Empty resource lists deliberately deny all values.
+- Add a `resourceDenylist` for site-specific resources no write tool may touch, such as a
+  third-party EDR, SIEM or backup agent's scheduled-task folder, or the firewall rules that
+  keep WinRM and the broker reachable. The wrappers' built-in denylists only know Windows
+  and broker defaults. Entries are exact values, or prefixes when they end in a single `*`;
+  matching is case-insensitive, collapses repeated `\`, and runs before the allowlist, so a
+  denied value is refused as `resource-denied:<parameter>` (before any approval card) even
+  when it is also allowlisted. A key that names no parameter, or a `*` anywhere but the end,
+  fails the whole manifest load. Regenerate `policy/manifest.json.sha256` after editing.
+
+  ```json
+  "resourceDenylist": {
+      "TaskPath": [ "\\Vendor\\EDR\\*", "\\Sysmon\\" ]
+  }
+  ```
 - Keep rate limits, frame limits, and execution limits conservative.
 
 ## Audit and monitoring

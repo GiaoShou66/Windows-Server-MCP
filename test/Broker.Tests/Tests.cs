@@ -65,6 +65,51 @@ public class ParameterValidatorTests
         Assert.Equal("resource-not-allowlisted:ServiceName", decision.Reason);
     }
 
+    private static ToolManifest TaskTool(params string[] denied)
+    {
+        var tool = Build.Tool(RiskTier.Write, null,
+            Build.Param("TaskPath", new ParameterAllowlist { RegexPattern = @"^[\\A-Za-z0-9 _.-]+$" }, required: true));
+        tool.ResourceDenylist["TaskPath"] = denied.ToList();
+        return tool;
+    }
+
+    [Theory]
+    [InlineData(@"\Vendor\EDR\*", @"\Vendor\EDR\")]            // prefix, folder itself
+    [InlineData(@"\Vendor\EDR\*", @"\vendor\edr\Updater\")]    // prefix, case-insensitive subfolder
+    [InlineData(@"\Vendor\EDR\*", @"\Vendor\\EDR\")]           // repeated separator in the value
+    [InlineData(@"\Vendor\\EDR\*", @"\Vendor\EDR\Sub\")]       // repeated separator in the entry
+    [InlineData(@"\Sysmon\", @"\SYSMON\")]                     // exact, case-insensitive
+    public void ResourceOnDenylistRejected(string entry, string value)
+    {
+        var decision = _v.Validate(TaskTool(entry), new Dictionary<string, string> { ["TaskPath"] = value });
+
+        Assert.False(decision.Allowed);
+        Assert.Equal("resource-denied:TaskPath", decision.Reason);
+    }
+
+    [Theory]
+    [InlineData(@"\Sysmon\", @"\Sysmon\Sub\")]                 // exact entry is not a prefix
+    [InlineData(@"\Vendor\EDR\*", @"\Vendor\EDRX\")]           // different folder sharing a stem
+    [InlineData(@"\Vendor\EDR\*", @"\Contoso\")]
+    public void ResourceNotOnDenylistAllowed(string entry, string value)
+    {
+        var decision = _v.Validate(TaskTool(entry), new Dictionary<string, string> { ["TaskPath"] = value });
+
+        Assert.True(decision.Allowed, decision.Reason);
+    }
+
+    [Fact]
+    public void DenylistWinsOverAllowlist()
+    {
+        var tool = TaskTool(@"\Vendor\EDR\*");
+        tool.ResourceAllowlist["TaskPath"] = new List<string> { @"\Vendor\EDR\" };
+
+        var decision = _v.Validate(tool, new Dictionary<string, string> { ["TaskPath"] = @"\Vendor\EDR\" });
+
+        Assert.False(decision.Allowed);
+        Assert.Equal("resource-denied:TaskPath", decision.Reason);
+    }
+
     [Theory]
     [InlineData("abc", true)]
     [InlineData("ABC", false)]

@@ -67,6 +67,18 @@ public sealed class ToolManifest
     [JsonPropertyName("maskedFields")] public List<string> MaskedFields { get; set; } = new();
     [JsonPropertyName("resourceAllowlist")]
     public Dictionary<string, List<string>> ResourceAllowlist { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Operator-defined resources this tool must never act on, keyed by parameter name. An
+    /// entry is an exact value, or a prefix when it ends in a single trailing '*'. Matching is
+    /// case-insensitive and runs before the allowlist, so a denied value is refused even if it
+    /// is also allowlisted. Lets an operator protect site-specific resources (for example a
+    /// third-party EDR or SIEM scheduled-task folder) that the wrappers' built-in denylists
+    /// cannot know about.
+    /// </summary>
+    [JsonPropertyName("resourceDenylist")]
+    public Dictionary<string, List<string>> ResourceDenylist { get; set; } = new(StringComparer.Ordinal);
+
     [JsonPropertyName("revoked")] public bool Revoked { get; set; }
 
     [JsonIgnore]
@@ -242,6 +254,22 @@ public sealed class ManifestStore : IDisposable
             foreach (var key in tool.ResourceAllowlist.Keys)
                 if (!parameterNames.Contains(key))
                     problems.Add($"{tool.ToolId}: resourceAllowlist names unknown parameter '{key}'");
+
+            // Same for resourceDenylist, where a misspelled key would silently protect nothing.
+            // '*' is only meaningful as a single trailing prefix marker; anywhere else it would
+            // read like a wildcard the matcher does not implement, so reject it.
+            foreach (var (key, entries) in tool.ResourceDenylist)
+            {
+                if (!parameterNames.Contains(key))
+                    problems.Add($"{tool.ToolId}: resourceDenylist names unknown parameter '{key}'");
+
+                foreach (var entry in entries ?? new List<string>())
+                {
+                    var body = entry is null ? "" : entry.EndsWith('*') ? entry[..^1] : entry;
+                    if (body.Length == 0 || body.Contains('*'))
+                        problems.Add($"{tool.ToolId}: resourceDenylist entry '{entry}' for '{key}' must be a non-empty value with at most one trailing '*'");
+                }
+            }
         }
 
         return problems;

@@ -36,6 +36,12 @@ public sealed class ParameterValidator
             var reason = CheckOne(p, value!);
             if (reason is not null) return PolicyDecision.Deny(reason);
 
+            // Denylist before allowlist: an operator-protected resource stays protected even if
+            // a broader allowlist entry (or a later edit) also admits it.
+            if (tool.ResourceDenylist.TryGetValue(p.Name, out var deniedResources) &&
+                MatchesDenylist(deniedResources, value!))
+                return PolicyDecision.Deny($"resource-denied:{p.Name}");
+
             if (tool.ResourceAllowlist.TryGetValue(p.Name, out var allowedResources) &&
                 !allowedResources.Contains(value!, StringComparer.OrdinalIgnoreCase))
                 return PolicyDecision.Deny($"resource-not-allowlisted:{p.Name}");
@@ -43,6 +49,33 @@ public sealed class ParameterValidator
 
         return PolicyDecision.Allow();
     }
+
+    /// <summary>
+    /// True when <paramref name="value"/> equals a denylist entry, or starts with an entry
+    /// that ends in '*' (the '*' removed). Case-insensitive. Runs of '\' are collapsed on both
+    /// sides first: path allowlists such as TaskPath admit "\Vendor\\Agent\", which Task
+    /// Scheduler treats as "\Vendor\Agent\", so a plain comparison could be sidestepped.
+    /// </summary>
+    internal static bool MatchesDenylist(IEnumerable<string> entries, string value)
+    {
+        var candidate = CollapseBackslashes(value);
+        foreach (var raw in entries)
+        {
+            if (string.IsNullOrEmpty(raw)) continue;
+            var isPrefix = raw.EndsWith('*');
+            var entry = CollapseBackslashes(isPrefix ? raw[..^1] : raw);
+            if (entry.Length == 0) continue;
+
+            if (isPrefix
+                    ? candidate.StartsWith(entry, StringComparison.OrdinalIgnoreCase)
+                    : candidate.Equals(entry, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    private static string CollapseBackslashes(string s) =>
+        s.Contains(@"\\", StringComparison.Ordinal) ? Regex.Replace(s, @"\\{2,}", @"\") : s;
 
     private static string? CheckOne(ToolParameter p, string value)
     {

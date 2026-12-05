@@ -134,6 +134,14 @@
             "items": { "type": "string", "minLength": 1, "maxLength": 260 }
           },
           "description": "Optional per-parameter resource identifiers allowed by policy."
+        },
+        "resourceDenylist": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[^*]+\\*?$" }
+          },
+          "description": "Optional per-parameter resources the tool must never act on. Exact value, or a prefix when the entry ends in a single '*'. Case-insensitive, checked before resourceAllowlist; a match is rejected as resource-denied:<parameter>."
         }
       }
     }
